@@ -1,0 +1,154 @@
+# Shared resource fixtures. Unless the name says otherwise a resource belongs to
+# requisition req-1 in ap-south-1 / Digital and is owned by recruiter-1.
+---
+resources:
+  requisition_in:
+    kind: requisition
+    id: req-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: recruiter-1
+      status: open
+  requisition_eu:
+    kind: requisition
+    id: req-2
+    attr:
+      region: eu-central-1
+      business_unit: Cloud
+      requisition_id: req-2
+      owner_id: recruiter-4
+      status: open
+
+  candidate_in:
+    kind: candidate
+    id: cand-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: recruiter-1
+      contains_pii: true
+
+  candidate_no_bu:                       # as the API sends candidates: empty business_unit
+    kind: candidate
+    id: cand-2
+    attr:
+      region: ap-south-1
+      business_unit: ""
+      requisition_id: ""
+      owner_id: ""
+      contains_pii: true
+
+  interview_in:
+    kind: interview
+    id: int-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: recruiter-1
+      state: scheduled
+
+  transcript_in:
+    kind: transcript
+    id: tr-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: ""
+      contains_pii: true
+
+  recording_in:
+    kind: recording
+    id: rec-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: ""
+      contains_pii: true
+
+  idv_check_in:                          # owned by recruiter-1
+    kind: idv_check
+    id: idv-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: recruiter-1
+      contains_idv: true
+  idv_check_other_owner:                 # same requisition, created by someone else
+    kind: idv_check
+    id: idv-2
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: recruiter-9
+      contains_idv: true
+  idv_check_eu:
+    kind: idv_check
+    id: idv-3
+    attr:
+      region: eu-central-1
+      business_unit: Cloud
+      requisition_id: req-2
+      owner_id: recruiter-4
+      contains_idv: true
+
+  report_draft:
+    kind: report
+    id: rep-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: ""
+      status: draft
+  report_published:
+    kind: report
+    id: rep-2
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: ""
+      status: published
+  report_published_eu:
+    kind: report
+    id: rep-3
+    attr:
+      region: eu-central-1
+      business_unit: Cloud
+      requisition_id: req-2
+      owner_id: ""
+      status: published
+
+  audit_event_in:
+    kind: audit_event
+    id: evt-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: req-1
+      owner_id: ""
+  audit_event_eu:
+    kind: audit_event
+    id: evt-2
+    attr:
+      region: eu-central-1
+      business_unit: Cloud
+      requisition_id: req-2
+      owner_id: ""
+
+  user_record:
+    kind: user
+    id: user-1
+    attr:
+      region: ap-south-1
+      business_unit: Digital
+      requisition_id: ""
+      owner_id: ""

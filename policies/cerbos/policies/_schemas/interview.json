@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cerbos:///interview.json",
+  "title": "interview resource attributes (docs/AUTHZ.md)",
+  "type": "object",
+  "properties": {
+    "region": { "type": "string" },
+    "business_unit": { "type": "string" },
+    "requisition_id": { "type": "string" },
+    "owner_id": { "type": "string", "description": "May be empty." },
+    "state": { "type": "string" }
+  },
+  "required": ["region", "business_unit", "requisition_id"],
+  "additionalProperties": true
+}

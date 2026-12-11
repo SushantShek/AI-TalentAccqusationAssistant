@@ -1,0 +1,39 @@
+# interview: recruiter (all actions, scope_ok); reviewer (read/read_plan, scope_ok && assigned);
+# hiring_manager (read, scope_ok && assigned); interviewer (read/read_plan/run_copilot,
+# scope_ok && assigned).
+---
+apiVersion: api.cerbos.dev/v1
+description: Interviews (scheduled sessions, live view, plan).
+resourcePolicy:
+  version: default
+  resource: interview
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///interview.json
+  rules:
+    - name: recruiter-all-actions-in-scope
+      actions: [create, read, read_live, read_plan, edit_plan, abort, run_copilot]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+
+    - name: interviewer-runs-copilot-assigned
+      actions: [read, read_plan, run_copilot]
+      effect: EFFECT_ALLOW
+      derivedRoles: [interviewer_assigned]
+
+    - name: reviewer-read-assigned
+      actions: [read, read_plan]
+      effect: EFFECT_ALLOW
+      derivedRoles: [reviewer_assigned]
+
+    - name: hiring-manager-read-assigned
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [hiring_manager_assigned]

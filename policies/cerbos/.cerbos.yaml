@@ -1,0 +1,45 @@
+# Cerbos PDP configuration for local development.
+# Mounted into the container at /config/.cerbos.yaml (see docker-compose.yml).
+# Reference: https://docs.cerbos.dev/cerbos/latest/configuration/
+#
+# Production (Helm chart in infra/helm/interview-agent) overrides `storage` with the
+# policy bundle/ConfigMap and `audit` with the file backend shipped to the region's log
+# pipeline; policies themselves are identical in every environment.
+
+server:
+  httpListenAddr: ":3592"
+  grpcListenAddr: ":3593"
+  # Dev only: allow the browser apps to call the PDP directly if ever needed.
+  cors:
+    disabled: false
+    allowedOrigins: ["*"]
+    allowedHeaders: ["content-type"]
+
+storage:
+  driver: "disk"
+  disk:
+    # ./policies/cerbos/policies is mounted here.
+    directory: /policies
+    watchForChanges: true
+
+# Dev: every decision (allow and deny) is written as a JSON line to stdout so
+# `docker compose logs -f cerbos` shows exactly why a request was allowed or denied.
+# The API mirrors the same decisions into the hash-chained `audit_events` table.
+audit:
+  enabled: true
+  accessLogsEnabled: false      # one line per RPC; set true when debugging connectivity
+  decisionLogsEnabled: true
+  backend: file
+  file:
+    path: stdout
+  # Keep decision logs for internal CheckResources calls out of the noise.
+  excludeMetadataKeys: ["authorization"]
+
+telemetry:
+  disabled: true
+
+schema:
+  # Policies reference the JSON schemas in policies/_schemas; `warn` logs attribute
+  # mismatches (missing region, wrong type) without failing the request in dev.
+  # Staging/prod set `reject`.
+  enforcement: warn

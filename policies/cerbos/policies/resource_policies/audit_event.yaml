@@ -1,0 +1,22 @@
+# audit_event: compliance read when region_ok. Nobody else; nobody writes through the API.
+---
+apiVersion: api.cerbos.dev/v1
+description: Append-only, hash-chained audit events.
+resourcePolicy:
+  version: default
+  resource: audit_event
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///audit_event.json
+  rules:
+    - name: compliance-read-in-region
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [compliance_in_region]

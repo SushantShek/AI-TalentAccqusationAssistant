@@ -1,0 +1,37 @@
+# requisition: recruiter (all actions, scope_ok), hiring_manager (read, scope_ok), admin (read, scope_ok).
+---
+apiVersion: api.cerbos.dev/v1
+description: Requisitions (open roles). Rules table in docs/AUTHZ.md.
+resourcePolicy:
+  version: default
+  resource: requisition
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///requisition.json
+  rules:
+    - name: recruiter-all-actions-in-scope
+      actions: [create, read, update, close, upload_topic_sheet, assign_reviewer]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+
+    - name: hiring-manager-read-in-scope
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [hiring_manager_in_scope]
+
+    - name: interviewer-read-assigned
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [interviewer_assigned]
+
+    - name: admin-read-in-scope
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [admin_in_scope]

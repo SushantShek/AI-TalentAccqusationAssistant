@@ -1,0 +1,153 @@
+# Rules table rows: recruiter (all actions, scope_ok); hiring_manager (read, scope_ok);
+# admin (read, scope_ok). Everyone else denied.
+---
+name: RequisitionPolicy
+description: Requisition access by region / business-unit scope.
+tests:
+  - name: recruiter in region and BU may do everything
+    input:
+      principals: [recruiter_in, recruiter_global]
+      resources: [requisition_in]
+      actions: [create, read, update, close, upload_topic_sheet, assign_reviewer]
+    expected:
+      - principal: recruiter_in
+        resource: requisition_in
+        actions:
+          create: EFFECT_ALLOW
+          read: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+          close: EFFECT_ALLOW
+          upload_topic_sheet: EFFECT_ALLOW
+          assign_reviewer: EFFECT_ALLOW
+      - principal: recruiter_global
+        resource: requisition_in
+        actions:
+          create: EFFECT_ALLOW
+          read: EFFECT_ALLOW
+          update: EFFECT_ALLOW
+          close: EFFECT_ALLOW
+          upload_topic_sheet: EFFECT_ALLOW
+          assign_reviewer: EFFECT_ALLOW
+
+  - name: recruiter out of region, out of BU, or without attributes is denied
+    input:
+      principals: [recruiter_other_region, recruiter_other_bu, recruiter_no_attrs]
+      resources: [requisition_in]
+      actions: [create, read, update, close, upload_topic_sheet, assign_reviewer]
+    expected:
+      - principal: recruiter_other_region
+        resource: requisition_in
+        actions:
+          create: EFFECT_DENY
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+      - principal: recruiter_other_bu
+        resource: requisition_in
+        actions:
+          create: EFFECT_DENY
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+      - principal: recruiter_no_attrs
+        resource: requisition_in
+        actions:
+          create: EFFECT_DENY
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+
+  - name: in-region recruiter cannot touch a requisition in another region
+    input:
+      principals: [recruiter_in]
+      resources: [requisition_eu]
+      actions: [read, update]
+    expected:
+      - principal: recruiter_in
+        resource: requisition_eu
+        actions:
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+
+  - name: hiring manager and admin read in scope only, never write
+    input:
+      principals: [hiring_manager_assigned, hiring_manager_unassigned, admin_global, admin_other_region_cleared]
+      resources: [requisition_in]
+      actions: [read, create, update, close, upload_topic_sheet, assign_reviewer]
+    expected:
+      - principal: hiring_manager_assigned
+        resource: requisition_in
+        actions:
+          read: EFFECT_ALLOW
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+      - principal: hiring_manager_unassigned   # scope_ok is enough for requisition read
+        resource: requisition_in
+        actions:
+          read: EFFECT_ALLOW
+          update: EFFECT_DENY
+      - principal: admin_global
+        resource: requisition_in
+        actions:
+          read: EFFECT_ALLOW
+          create: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+      - principal: admin_other_region_cleared
+        resource: requisition_in
+        actions:
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+
+  - name: reviewer and compliance have no requisition access
+    input:
+      principals: [reviewer_assigned_pii_idv, compliance_global_pii]
+      resources: [requisition_in]
+      actions: [read, update]
+    expected:
+      - principal: reviewer_assigned_pii_idv
+        resource: requisition_in
+        actions:
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+      - principal: compliance_global_pii
+        resource: requisition_in
+        actions:
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+
+  - name: assigned interviewer reads the requisition only; unassigned sees nothing
+    input:
+      principals: [interviewer_assigned, interviewer_unassigned]
+      resources: [requisition_in]
+      actions: [read, update, close, upload_topic_sheet, assign_reviewer, create]
+    expected:
+      - principal: interviewer_assigned
+        resource: requisition_in
+        actions:
+          read: EFFECT_ALLOW
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+          create: EFFECT_DENY
+      - principal: interviewer_unassigned
+        resource: requisition_in
+        actions:
+          read: EFFECT_DENY
+          update: EFFECT_DENY
+          close: EFFECT_DENY
+          upload_topic_sheet: EFFECT_DENY
+          assign_reviewer: EFFECT_DENY
+          create: EFFECT_DENY

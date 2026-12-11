@@ -1,0 +1,55 @@
+{{- if and .Values.cerbos.enabled (eq .Values.cerbos.mode "deployment") }}
+{{- $name := include "interview-agent.componentName" (dict "root" . "component" "cerbos") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cerbos
+spec:
+  replicas: {{ .Values.cerbos.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "cerbos") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "interview-agent.selectorLabels" (dict "root" . "component" "cerbos") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        {{- include "interview-agent.cerbosContainer" . | nindent 8 }}
+      volumes:
+        {{- include "interview-agent.cerbosVolumes" . | nindent 8 }}
+      {{- with .Values.cerbos.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cerbos
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.cerbos.httpPort }}
+      targetPort: http
+    - name: grpc
+      port: {{ .Values.cerbos.grpcPort }}
+      targetPort: grpc
+  selector:
+    {{- include "interview-agent.selectorLabels" (dict "root" . "component" "cerbos") | nindent 4 }}
+{{- end }}

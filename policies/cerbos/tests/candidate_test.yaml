@@ -1,0 +1,77 @@
+# Rules table: candidate create/read/upload_resume for recruiters when scope_ok; no other role.
+---
+name: CandidatePolicy
+description: Candidate records are recruiter-only and scope-bound.
+tests:
+  - name: recruiter in scope manages candidates
+    input:
+      principals: [recruiter_in, recruiter_global]
+      resources: [candidate_in]
+      actions: [create, read, upload_resume]
+    expected:
+      - principal: recruiter_in
+        resource: candidate_in
+        actions:
+          create: EFFECT_ALLOW
+          read: EFFECT_ALLOW
+          upload_resume: EFFECT_ALLOW
+      - principal: recruiter_global
+        resource: candidate_in
+        actions:
+          create: EFFECT_ALLOW
+          read: EFFECT_ALLOW
+          upload_resume: EFFECT_ALLOW
+
+  - name: recruiter out of region or BU is denied
+    input:
+      principals: [recruiter_other_region, recruiter_other_bu]
+      resources: [candidate_in]
+      actions: [create, read, upload_resume]
+    expected:
+      - principal: recruiter_other_region
+        resource: candidate_in
+        actions:
+          create: EFFECT_DENY
+          read: EFFECT_DENY
+          upload_resume: EFFECT_DENY
+      - principal: recruiter_other_bu
+        resource: candidate_in
+        actions:
+          create: EFFECT_DENY
+          read: EFFECT_DENY
+          upload_resume: EFFECT_DENY
+
+  - name: candidate with no business unit is region-scoped only (as the API creates them)
+    input:
+      principals: [recruiter_in, recruiter_other_bu, recruiter_other_region]
+      resources: [candidate_no_bu]
+      actions: [create, read, upload_resume]
+    expected:
+      - principal: recruiter_in
+        resource: candidate_no_bu
+        actions: { create: EFFECT_ALLOW, read: EFFECT_ALLOW, upload_resume: EFFECT_ALLOW }
+      - principal: recruiter_other_bu
+        resource: candidate_no_bu
+        actions: { create: EFFECT_ALLOW, read: EFFECT_ALLOW, upload_resume: EFFECT_ALLOW }
+      - principal: recruiter_other_region
+        resource: candidate_no_bu
+        actions: { create: EFFECT_DENY, read: EFFECT_DENY, upload_resume: EFFECT_DENY }
+
+  - name: no other role reads candidate PII, even with clearances
+    input:
+      principals: [reviewer_assigned_pii_idv, hiring_manager_assigned_pii, admin_global_cleared, compliance_global_pii]
+      resources: [candidate_in]
+      actions: [create, read, upload_resume]
+    expected:
+      - principal: reviewer_assigned_pii_idv
+        resource: candidate_in
+        actions: { create: EFFECT_DENY, read: EFFECT_DENY, upload_resume: EFFECT_DENY }
+      - principal: hiring_manager_assigned_pii
+        resource: candidate_in
+        actions: { create: EFFECT_DENY, read: EFFECT_DENY, upload_resume: EFFECT_DENY }
+      - principal: admin_global_cleared
+        resource: candidate_in
+        actions: { create: EFFECT_DENY, read: EFFECT_DENY, upload_resume: EFFECT_DENY }
+      - principal: compliance_global_pii
+        resource: candidate_in
+        actions: { create: EFFECT_DENY, read: EFFECT_DENY, upload_resume: EFFECT_DENY }

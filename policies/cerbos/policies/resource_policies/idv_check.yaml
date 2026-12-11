@@ -1,0 +1,62 @@
+# idv_check (contains IDV data): recruiter read needs scope_ok + idv; decide additionally needs
+# assignment or ownership; reviewer read needs scope_ok + assigned + idv; admin read only with idv;
+# compliance read when region_ok (rules table: no clearance listed). Nobody else decides.
+---
+apiVersion: api.cerbos.dev/v1
+description: Identity-verification checks (verdict, frames, reviewer decision).
+resourcePolicy:
+  version: default
+  resource: idv_check
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///idv_check.json
+  rules:
+    - name: recruiter-read-with-idv-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+      condition:
+        match:
+          expr: V.idv_cleared
+
+    - name: recruiter-decide-when-assigned-or-owner
+      actions: [decide]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+      condition:
+        match:
+          all:
+            of:
+              - expr: V.idv_cleared
+              - any:
+                  of:
+                    - expr: V.assigned
+                    - expr: V.is_owner
+
+    - name: reviewer-read-assigned-with-idv-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [reviewer_assigned]
+      condition:
+        match:
+          expr: V.idv_cleared
+
+    - name: admin-read-only-with-idv-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [admin_in_scope]
+      condition:
+        match:
+          expr: V.idv_cleared
+
+    - name: compliance-read-in-region
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [compliance_in_region]

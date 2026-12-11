@@ -1,0 +1,103 @@
+/*
+ * Shared design tokens for the Interview Agent apps.
+ * Import from an app's global stylesheet after `@import "tailwindcss";`.
+ * Light and dark are driven by `prefers-color-scheme`.
+ */
+
+:root {
+  --ui-surface: #ffffff;
+  --ui-surface-raised: #ffffff;
+  --ui-surface-sunken: #f5f5f3;
+  --ui-surface-inset: #ededeb;
+  --ui-border: #e4e4e0;
+  --ui-border-strong: #c9c9c4;
+  --ui-fg: #151514;
+  --ui-fg-muted: #52514e;
+  --ui-fg-subtle: #7a7975;
+  --ui-accent: #2a78d6;
+  --ui-accent-hover: #256abf;
+  --ui-accent-fg: #ffffff;
+  --ui-accent-soft: #e3eefb;
+  --ui-success: #0a7f3f;
+  --ui-success-soft: #e3f4ea;
+  --ui-warning: #9a5b00;
+  --ui-warning-soft: #fdf1d6;
+  --ui-danger: #c03030;
+  --ui-danger-soft: #fbe5e5;
+  --ui-info: #1c5cab;
+  --ui-info-soft: #e3eefb;
+  --ui-violet: #5a46c9;
+  --ui-violet-soft: #ebe7fb;
+  --ui-focus: #2a78d6;
+
+  /* Ordinal grade ramp for charts (validated, one hue light->dark). */
+  --chart-grade-1: #86b6ef;
+  --chart-grade-2: #5598e7;
+  --chart-grade-3: #2a78d6;
+  --chart-grade-4: #1c5cab;
+  --chart-grade-none: #c9c9c4;
+  --chart-grid: #e4e4e0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ui-surface: #1b1b1a;
+    --ui-surface-raised: #232322;
+    --ui-surface-sunken: #121211;
+    --ui-surface-inset: #2b2b29;
+    --ui-border: #33332f;
+    --ui-border-strong: #4a4a45;
+    --ui-fg: #f0efec;
+    --ui-fg-muted: #c3c2b7;
+    --ui-fg-subtle: #8f8e86;
+    --ui-accent: #3987e5;
+    --ui-accent-hover: #5598e7;
+    --ui-accent-fg: #0b1a2e;
+    --ui-accent-soft: #1b2f4a;
+    --ui-success: #4ccb7a;
+    --ui-success-soft: #14301f;
+    --ui-warning: #f0b84a;
+    --ui-warning-soft: #3a2a0c;
+    --ui-danger: #f07070;
+    --ui-danger-soft: #3d1a1a;
+    --ui-info: #86b6ef;
+    --ui-info-soft: #1b2f4a;
+    --ui-violet: #a89aee;
+    --ui-violet-soft: #2a2447;
+    --ui-focus: #5598e7;
+
+    --chart-grade-1: #86b6ef;
+    --chart-grade-2: #5598e7;
+    --chart-grade-3: #2a78d6;
+    --chart-grade-4: #184f95;
+    --chart-grade-none: #4a4a45;
+    --chart-grid: #33332f;
+  }
+}
+
+@theme inline {
+  --color-surface: var(--ui-surface);
+  --color-surface-raised: var(--ui-surface-raised);
+  --color-surface-sunken: var(--ui-surface-sunken);
+  --color-surface-inset: var(--ui-surface-inset);
+  --color-border: var(--ui-border);
+  --color-border-strong: var(--ui-border-strong);
+  --color-fg: var(--ui-fg);
+  --color-fg-muted: var(--ui-fg-muted);
+  --color-fg-subtle: var(--ui-fg-subtle);
+  --color-accent: var(--ui-accent);
+  --color-accent-hover: var(--ui-accent-hover);
+  --color-accent-fg: var(--ui-accent-fg);
+  --color-accent-soft: var(--ui-accent-soft);
+  --color-success: var(--ui-success);
+  --color-success-soft: var(--ui-success-soft);
+  --color-warning: var(--ui-warning);
+  --color-warning-soft: var(--ui-warning-soft);
+  --color-danger: var(--ui-danger);
+  --color-danger-soft: var(--ui-danger-soft);
+  --color-info: var(--ui-info);
+  --color-info-soft: var(--ui-info-soft);
+  --color-violet: var(--ui-violet);
+  --color-violet-soft: var(--ui-violet-soft);
+  --color-focus: var(--ui-focus);
+}

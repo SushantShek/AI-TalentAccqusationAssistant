@@ -1,0 +1,300 @@
+[
+  {
+    "id": "hybrid-search",
+    "question": "What is hybrid search?",
+    "definition": "Hybrid search combines keyword search (e.g. BM25) with vector (semantic) search, then merges the two result lists, often with Reciprocal Rank Fusion.",
+    "why": "Keyword search catches exact terms like product codes and IDs, while vector search catches paraphrases and meaning, so recall is better than with either alone.",
+    "tags": [
+      "hybrid search",
+      "bm25",
+      "search",
+      "retrieval",
+      "elasticsearch",
+      "opensearch",
+      "solr",
+      "lucene",
+      "vector"
+    ]
+  },
+  {
+    "id": "reranking",
+    "question": "What is reranking?",
+    "definition": "Reranking is a second-stage step where a model, usually a cross-encoder, re-scores the top-k retrieved candidates (e.g. the top 50) against the query and reorders them. Only the best few go to the LLM.",
+    "why": "It improves precision and cuts irrelevant context, and it's cheaper than running the heavy model over the whole corpus.",
+    "tags": [
+      "rerank",
+      "cross-encoder",
+      "ranking",
+      "retrieval",
+      "search",
+      "cohere",
+      "rag"
+    ]
+  },
+  {
+    "id": "chunking",
+    "question": "What is chunking, and why does chunk size matter?",
+    "definition": "Chunking splits documents into smaller passages before embedding and indexing, often with some overlap between them.",
+    "why": "Chunks that are too large dilute relevance and waste context window, while chunks that are too small lose the surrounding context needed to answer.",
+    "tags": [
+      "chunk",
+      "rag",
+      "ingestion",
+      "document",
+      "retrieval",
+      "embedding",
+      "indexing",
+      "pipeline"
+    ]
+  },
+  {
+    "id": "embeddings",
+    "question": "What are embeddings, and how is similarity between them measured?",
+    "definition": "Embeddings are numerical vectors that represent the meaning of text, so texts with similar meaning sit close together in vector space. Closeness is usually measured with cosine similarity.",
+    "why": "This is what lets a search find relevant content without matching exact words.",
+    "tags": [
+      "embedding",
+      "vector",
+      "similarity",
+      "faiss",
+      "pinecone",
+      "pgvector",
+      "chroma",
+      "weaviate",
+      "milvus",
+      "semantic",
+      "nlp"
+    ]
+  },
+  {
+    "id": "rag-vs-finetuning",
+    "question": "When should you use RAG, and when should you fine-tune?",
+    "definition": "RAG injects external knowledge into the prompt at query time. It suits proprietary or frequently changing facts and can cite its sources. Fine-tuning changes the model's weights. It suits consistent style, output format or task behavior, not fast-changing knowledge.",
+    "why": "Picking the wrong one means either stale answers or unnecessary training cost.",
+    "tags": [
+      "rag",
+      "fine-tun",
+      "finetun",
+      "llm",
+      "lora",
+      "training",
+      "generative ai",
+      "gen ai",
+      "genai"
+    ]
+  },
+  {
+    "id": "groundedness",
+    "question": "What does groundedness measure?",
+    "definition": "Groundedness (faithfulness) checks whether the claims in the answer are supported by the retrieved context.",
+    "why": "It evaluates the generation step, so you can tell which one is failing.",
+    "tags": [
+      "groundedness",
+      "faithfulness",
+      "evaluat",
+      "ragas",
+      "rag",
+      "llm",
+      "metrics",
+      "testing",
+      "quality"
+    ]
+  },
+  {
+    "id": "function-calling",
+    "question": "What is function calling (tool use)?",
+    "definition": "The LLM returns a structured request, a function name plus JSON arguments. Your application executes it and passes the result back to the model. The model never runs the code itself.",
+    "why": "It's how an LLM connects to customer APIs, databases and ticketing tools.",
+    "tags": [
+      "function calling",
+      "tool use",
+      "tool calling",
+      "tools",
+      "api",
+      "agent",
+      "openai",
+      "langchain",
+      "json",
+      "integration"
+    ]
+  },
+  {
+    "id": "hallucination",
+    "question": "What is hallucination, and how can you reduce it?",
+    "definition": "Hallucination is when an LLM produces fluent but false or unsupported content. You can reduce it by grounding answers in retrieved sources (RAG), requiring citations, allowing \"I don't know\" as an answer, and validating outputs.",
+    "why": "Wrong answers shown to a customer damage trust.",
+    "tags": [
+      "hallucination",
+      "llm",
+      "rag",
+      "grounding",
+      "chatbot",
+      "generative ai",
+      "gen ai",
+      "genai",
+      "customer"
+    ]
+  },
+  {
+    "id": "guardrails",
+    "question": "What are guardrails?",
+    "definition": "Guardrails are checks on inputs and outputs that enforce safety and policy, such as blocking prompt injection, redacting PII, filtering disallowed content and validating output against a schema.",
+    "why": "They keep the application safe and compliant in production.",
+    "tags": [
+      "guardrail",
+      "safety",
+      "prompt injection",
+      "pii",
+      "compliance",
+      "security",
+      "moderation",
+      "policy",
+      "production"
+    ]
+  },
+  {
+    "id": "react-pattern",
+    "question": "What is the ReAct pattern?",
+    "definition": "ReAct (Reason + Act) has the model alternate between reasoning about what to do next, taking an action such as a tool call, and observing the result, repeating until it can answer.",
+    "why": "It's the basic loop behind most tool-using agents, and the visible reasoning makes them easier to debug.",
+    "tags": [
+      "agent",
+      "langchain",
+      "langgraph",
+      "autogen",
+      "crewai",
+      "reasoning",
+      "autonomous",
+      "orchestrat",
+      "tool use"
+    ]
+  },
+  {
+    "id": "mcp",
+    "question": "What is MCP (Model Context Protocol)?",
+    "definition": "MCP is an open standard that gives AI applications one uniform client-server interface for connecting to external tools and data sources.",
+    "why": "You build an integration once and reuse it across any MCP-compatible app or agent, instead of writing custom connectors for each.",
+    "tags": [
+      "mcp",
+      "model context protocol",
+      "agent",
+      "tools",
+      "integration",
+      "connector",
+      "claude",
+      "anthropic",
+      "protocol"
+    ]
+  },
+  {
+    "id": "agent-memory",
+    "question": "What is the difference between short-term and long-term memory in an agent?",
+    "definition": "Short-term memory is the current conversation and state held in the context window for one session. Long-term memory is information saved in an external store (a database or vector DB) and retrieved across sessions.",
+    "why": "The context window is limited and resets, so persistent knowledge about users and past work needs long-term storage.",
+    "tags": [
+      "memory",
+      "agent",
+      "langgraph",
+      "redis",
+      "conversation",
+      "session",
+      "vector db",
+      "context window",
+      "chatbot"
+    ]
+  },
+  {
+    "id": "screening-handson",
+    "question": "Please describe one GenAI solution that you personally worked on hands-on. What did you personally build or implement?",
+    "kind": "screening",
+    "good_answer": "Candidate clearly explains personal contribution, e.g. built RAG, developed an AI agent, wrote Python/API code, integrated an LLM, implemented tool calling, retrieval or guardrails.",
+    "red_flags": "“My team developed it”, “I managed/governed it”, “I reviewed the architecture”, training/certification only, or cannot clearly explain personal contribution.",
+    "tags": [
+      "genai",
+      "gen ai",
+      "generative ai",
+      "llm",
+      "rag",
+      "agent",
+      "langchain",
+      "openai",
+      "chatbot"
+    ]
+  },
+  {
+    "id": "screening-production",
+    "question": "Was this GenAI solution actually used by a client/business, or was it only a PoC, learning exercise or demo? What stage did you take it to?",
+    "kind": "screening",
+    "good_answer": "Candidate describes a real client/business use case, preferably PoC → MVP → production, and can state users, transactions, business benefit or production challenges.",
+    "red_flags": "Only personal learning, hackathon, certification, demo or basic PoC. Candidate cannot explain whether the solution reached production.",
+    "tags": [
+      "genai",
+      "gen ai",
+      "generative ai",
+      "llm",
+      "production",
+      "client",
+      "poc",
+      "mvp",
+      "deployed",
+      "rag"
+    ]
+  },
+  {
+    "id": "screening-technologies",
+    "question": "What technologies did you personally use to build the GenAI solution?",
+    "kind": "screening",
+    "good_answer": "Listen for a sensible combination such as Python/FastAPI + RAG + LLM + LangChain/LangGraph/CrewAI or equivalent + APIs/vector search/cloud. Candidate can briefly explain what the technologies were used for.",
+    "red_flags": "Candidate repeats a long list of résumé keywords but cannot explain where or why they used them. “My team used Python/LangGraph” is also a warning sign.",
+    "tags": [
+      "python",
+      "fastapi",
+      "langchain",
+      "langgraph",
+      "crewai",
+      "llm",
+      "rag",
+      "vector",
+      "azure",
+      "aws",
+      "gcp"
+    ]
+  },
+  {
+    "id": "screening-architecture",
+    "question": "Before moving into GenAI, what kind of applications did you personally design or architect? Please give one example.",
+    "kind": "screening",
+    "good_answer": "Candidate discusses business applications, APIs, microservices, Java/Spring Boot, .NET, Python/FastAPI, integrations, distributed applications, cloud applications, etc.",
+    "red_flags": "Experience is primarily ETL, Data Warehouse, Databricks, Spark, Data Lake/Lakehouse, Data Science, BI/analytics, QA, infrastructure or governance, without a clear application-architecture background.",
+    "tags": [
+      "architect",
+      "microservice",
+      "spring",
+      "java",
+      ".net",
+      "fastapi",
+      "api",
+      "distributed",
+      "integration",
+      "application"
+    ]
+  },
+  {
+    "id": "screening-demo-ready",
+    "question": "If we give you a GenAI use case in the interview, would you be comfortable explaining the architecture and also demonstrating hands-on Python/API, RAG or Agentic AI implementation details? Please give one recent example where you did this yourself.",
+    "kind": "screening",
+    "good_answer": "Candidate confidently identifies a recent project personally implemented and can explain architecture and engineering responsibilities.",
+    "red_flags": "",
+    "tags": [
+      "genai",
+      "gen ai",
+      "generative ai",
+      "python",
+      "api",
+      "rag",
+      "agent",
+      "architecture",
+      "llm"
+    ]
+  }
+]

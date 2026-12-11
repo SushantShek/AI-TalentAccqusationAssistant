@@ -1,0 +1,61 @@
+# transcript (contains PII): recruiter needs scope_ok + pii; reviewer needs scope_ok + assigned
+# (no clearance); hiring_manager needs scope_ok + assigned + pii; admin and compliance only with
+# the pii clearance (admin: scope_ok, compliance: region_ok).
+---
+apiVersion: api.cerbos.dev/v1
+description: Interview transcripts (contain PII).
+resourcePolicy:
+  version: default
+  resource: transcript
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///transcript.json
+  rules:
+    - name: recruiter-read-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: reviewer-read-assigned
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [reviewer_assigned]
+
+    - name: interviewer-read-assigned
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [interviewer_assigned]
+
+    - name: hiring-manager-read-assigned-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [hiring_manager_assigned]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: admin-read-only-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [admin_in_scope]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: compliance-read-in-region-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [compliance_in_region]
+      condition:
+        match:
+          expr: V.pii_cleared

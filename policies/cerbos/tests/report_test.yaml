@@ -1,0 +1,170 @@
+# Rules table: recruiter read_published (scope_ok); reviewer read_draft/read_published/override/
+# publish (scope_ok && assigned); hiring_manager read_published/comment (scope_ok && assigned);
+# compliance read_published (region_ok). Compliance and hiring managers never override or publish.
+---
+name: ReportPolicy
+description: Report review, override and publish rights.
+tests:
+  - name: recruiter sees published reports in scope, nothing else
+    input:
+      principals: [recruiter_in, recruiter_other_region]
+      resources: [report_published, report_draft]
+      actions: [read_draft, read_published, override, publish, comment]
+    expected:
+      - principal: recruiter_in
+        resource: report_published
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      # read_published is not status-gated in Cerbos: the API chooses read_draft vs
+      # read_published from R.attr.status before asking (docs/AUTHZ.md rules table).
+      - principal: recruiter_in
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: recruiter_other_region
+        resource: report_published
+        actions:
+          read_published: EFFECT_DENY
+
+  - name: assigned reviewer reads drafts, overrides and publishes; cannot comment
+    input:
+      principals: [reviewer_assigned]
+      resources: [report_draft, report_published]
+      actions: [read_draft, read_published, override, publish, comment]
+    expected:
+      - principal: reviewer_assigned
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_ALLOW
+          read_published: EFFECT_ALLOW
+          override: EFFECT_ALLOW
+          publish: EFFECT_ALLOW
+          comment: EFFECT_DENY
+      - principal: reviewer_assigned
+        resource: report_published
+        actions:
+          read_draft: EFFECT_ALLOW
+          read_published: EFFECT_ALLOW
+          override: EFFECT_ALLOW
+          publish: EFFECT_ALLOW
+          comment: EFFECT_DENY
+
+  - name: unassigned or out-of-region reviewer is denied
+    input:
+      principals: [reviewer_unassigned, reviewer_assigned_other_region]
+      resources: [report_draft]
+      actions: [read_draft, read_published, override, publish]
+    expected:
+      - principal: reviewer_unassigned
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_DENY
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+      - principal: reviewer_assigned_other_region
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_DENY
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+
+  - name: hiring manager reads published and comments when assigned; cannot override or publish
+    input:
+      principals: [hiring_manager_assigned, hiring_manager_unassigned]
+      resources: [report_published]
+      actions: [read_draft, read_published, override, publish, comment]
+    expected:
+      - principal: hiring_manager_assigned
+        resource: report_published
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_ALLOW
+      - principal: hiring_manager_unassigned
+        resource: report_published
+        actions:
+          read_published: EFFECT_DENY
+          comment: EFFECT_DENY
+          override: EFFECT_DENY
+
+  - name: admin has no report access
+    input:
+      principals: [admin_global_cleared]
+      resources: [report_published, report_draft]
+      actions: [read_draft, read_published, override, publish, comment]
+    expected:
+      - principal: admin_global_cleared
+        resource: report_published
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_DENY
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+
+  - name: compliance reads published reports in region and is read-only
+    input:
+      principals: [compliance_global, compliance_eu_pii]
+      resources: [report_published, report_published_eu, report_draft]
+      actions: [read_draft, read_published, override, publish, comment]
+    expected:
+      - principal: compliance_global
+        resource: report_published
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: compliance_global
+        resource: report_published_eu
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: compliance_global
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW   # see note above: status gating is the API's job
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: compliance_eu_pii
+        resource: report_published
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_DENY
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: compliance_eu_pii
+        resource: report_draft
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_DENY
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY
+      - principal: compliance_eu_pii
+        resource: report_published_eu
+        actions:
+          read_draft: EFFECT_DENY
+          read_published: EFFECT_ALLOW
+          override: EFFECT_DENY
+          publish: EFFECT_DENY
+          comment: EFFECT_DENY

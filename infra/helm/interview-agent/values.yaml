@@ -1,0 +1,327 @@
+# Default values for interview-agent (one release per regional cell).
+# Override per cell with -f values-<env>-<region>.yaml; see values-prod.example.yaml.
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  environment: staging
+  region: ap-south-1
+  # Base domain for this environment; hostnames below default to <app>.<domain>.
+  domain: staging.interview.example.com
+
+image:
+  # All first-party images live in one registry namespace: <registry>/<repository>:<tag>.
+  registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com/interview-agent
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+  # Default tag for every component (CI sets this to the git SHA). Empty = Chart.appVersion.
+  tag: ""
+
+# -----------------------------------------------------------------------------
+# Non-secret application configuration -> ConfigMap, `envFrom` on every backend pod.
+# Keys mirror backend/interview_agent/config.py (upper-case env names).
+# -----------------------------------------------------------------------------
+config:
+  APP_ENV: staging
+  LOG_LEVEL: INFO
+  DEFAULT_REGION: ap-south-1
+  SUPPORTED_REGIONS: '["ap-south-1","eu-central-1","us-east-1"]'
+  STORAGE_PROVIDER: s3
+  # Empty endpoint = AWS S3 in-region (the backend treats "" as unset).
+  S3_ENDPOINT_URL: ""
+  S3_REGION_BUCKET_PREFIX: acme-staging-recordings-
+  S3_IDV_VAULT_PREFIX: acme-staging-idv-vault-
+  S3_UPLOADS_BUCKET: acme-staging-uploads-ap-south-1
+  AUTH_MODE: oidc
+  OIDC_ISSUER: https://login.example.com/realms/interview
+  OIDC_AUDIENCE: api
+  # Set automatically: http://<release>-cerbos:3592, or http://localhost:3592 in sidecar mode.
+  CERBOS_URL: ""
+  LIVEKIT_URL: wss://ap-south-1.livekit.staging.interview.example.com
+  WORKFLOW_RUNNER: celery
+  LLM_PROVIDER: anthropic
+  LLM_CONVERSATION_MODEL: claude-sonnet-5-5
+  LLM_GRADING_MODEL: claude-opus-5-5
+  LLM_SIDECAR_MODEL: claude-haiku-5-5
+  STT_PROVIDER: deepgram
+  TTS_PROVIDER: cartesia
+  IDV_PROVIDER: persona
+  IDV_FALLBACK_PROVIDER: inhouse_facematch
+  FACE_DETECTION_PROVIDER: mediapipe
+  CANDIDATE_APP_URL: https://candidate.staging.interview.example.com
+  CONSOLE_APP_URL: https://console.staging.interview.example.com
+  API_BASE_URL: https://api.staging.interview.example.com
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability:4317
+  LANGFUSE_HOST: http://langfuse-web.observability:3000
+
+# -----------------------------------------------------------------------------
+# Secrets. Either point at an existing Secret or let External Secrets Operator build one
+# from AWS Secrets Manager (interview-agent/<env>/<region>/...). Expected keys:
+#   DATABASE_URL, SYNC_DATABASE_URL, REDIS_URL, CELERY_BROKER_URL, CELERY_RESULT_BACKEND,
+#   LIVEKIT_API_KEY, LIVEKIT_API_SECRET, CANDIDATE_TOKEN_SECRET, SERVICE_TOKEN,
+#   ANTHROPIC_API_KEY, DEEPGRAM_API_KEY, CARTESIA_API_KEY, ELEVENLABS_API_KEY,
+#   PERSONA_API_KEY, ONFIDO_API_TOKEN, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, SENTRY_DSN
+# -----------------------------------------------------------------------------
+secrets:
+  existingSecret: ""
+
+externalSecrets:
+  enabled: true
+  apiVersion: external-secrets.io/v1
+  secretStoreRef:
+    name: aws-secrets-manager
+    kind: ClusterSecretStore
+  refreshInterval: 1h
+  # Secrets Manager names are <remoteKeyPrefix>/<key>; each holds a JSON document.
+  remoteKeyPrefix: interview-agent/staging/ap-south-1
+  data:
+    DATABASE_URL: { key: database, property: async_url }
+    SYNC_DATABASE_URL: { key: database, property: sync_url }
+    REDIS_URL: { key: redis, property: url }
+    CELERY_BROKER_URL: { key: redis, property: broker_url }
+    CELERY_RESULT_BACKEND: { key: redis, property: result_backend }
+    LIVEKIT_API_KEY: { key: livekit, property: api_key }
+    LIVEKIT_API_SECRET: { key: livekit, property: api_secret }
+    CANDIDATE_TOKEN_SECRET: { key: app, property: candidate_token_secret }
+    SERVICE_TOKEN: { key: app, property: service_token }
+    ANTHROPIC_API_KEY: { key: vendors, property: anthropic_api_key }
+    DEEPGRAM_API_KEY: { key: vendors, property: deepgram_api_key }
+    CARTESIA_API_KEY: { key: vendors, property: cartesia_api_key }
+    ELEVENLABS_API_KEY: { key: vendors, property: elevenlabs_api_key }
+    PERSONA_API_KEY: { key: vendors, property: persona_api_key }
+    ONFIDO_API_TOKEN: { key: vendors, property: onfido_api_token }
+    LANGFUSE_PUBLIC_KEY: { key: observability, property: langfuse_public_key }
+    LANGFUSE_SECRET_KEY: { key: observability, property: langfuse_secret_key }
+    SENTRY_DSN: { key: observability, property: sentry_dsn }
+
+# IRSA: annotate with the role ARNs from `terraform output cell.irsa_role_arns`.
+serviceAccounts:
+  api:
+    create: true
+    name: interview-agent-api
+    annotations:
+      eks.amazonaws.com/role-arn: ""
+  worker:
+    create: true
+    name: interview-agent-worker
+    annotations:
+      eks.amazonaws.com/role-arn: ""
+  agent:
+    create: true
+    name: interview-agent-agent
+    annotations:
+      eks.amazonaws.com/role-arn: ""
+
+# Shared pod hardening for first-party containers.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# -----------------------------------------------------------------------------
+# Components
+# -----------------------------------------------------------------------------
+api:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: backend
+    tag: ""
+  command: ["uvicorn", "interview_agent.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+  port: 8000
+  probes:
+    liveness: /healthz
+    readiness: /readyz
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector:
+    interview-agent/pool: general
+  tolerations: []
+  podAnnotations: {}
+  extraEnv: []
+
+worker:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: backend
+    tag: ""
+  command: ["celery", "-A", "interview_agent.workers.celery_app", "worker", "-l", "info", "--concurrency", "4", "-Q", "default,grading,idv,retention"]
+  terminationGracePeriodSeconds: 600   # let a grading fan-out finish
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+  autoscaling:
+    # CPU-based HPA. Queue-depth scaling is a KEDA ScaledObject on the Redis list
+    # length (see docs/RUNBOOK.md); enable that instead when KEDA is installed.
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+  nodeSelector:
+    interview-agent/pool: general
+  tolerations: []
+  podAnnotations: {}
+  extraEnv: []
+
+agent:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: agent          # backend image built with UV_EXTRAS=voice
+    tag: ""
+  command: ["python", "-m", "interview_agent.agent.main", "start"]
+  # Drain-based rollouts: on SIGTERM the worker stops accepting rooms and exits when
+  # its interviews end (up to 60 minutes). See docs/DESIGN.md section 17.
+  terminationGracePeriodSeconds: 3600
+  metricsPort: 9090
+  # Capacity target: one pod handles 8-10 concurrent interviews.
+  roomsPerPod: 8
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 30
+    # Custom pod metric exposed by the agent (/metrics) and surfaced through
+    # prometheus-adapter; placeholder until the adapter rules are in place.
+    metricName: livekit_agent_rooms_per_pod
+    targetAverageValue: "8"
+    scaleDownStabilizationSeconds: 1800   # never scale down mid-interview wave
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  # True when the agent must exchange UDP media directly with host-networked LiveKit
+  # nodes (self-hosted); false with LiveKit Cloud.
+  hostNetwork: false
+  resources:
+    requests: { cpu: "2", memory: 4Gi }
+    limits: { cpu: "4", memory: 8Gi }
+  nodeSelector:
+    interview-agent/pool: agent-cpu
+  tolerations:
+    - key: interview-agent/pool
+      operator: Equal
+      value: agent-cpu
+      effect: NoSchedule
+  podAnnotations: {}
+  extraEnv: []
+
+console:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: console
+    tag: ""
+  port: 3000
+  host: ""                   # default console.<global.domain>
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  nodeSelector:
+    interview-agent/pool: general
+  tolerations: []
+  extraEnv: []
+
+candidate:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: candidate
+    tag: ""
+  port: 3001
+  host: ""                   # default candidate.<global.domain>
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  nodeSelector:
+    interview-agent/pool: general
+  tolerations: []
+  extraEnv: []
+
+# Cerbos policy decision point. `deployment` = shared PDP Service; `sidecar` = a cerbos
+# container in every api pod (CERBOS_URL=http://localhost:3592, lowest latency).
+cerbos:
+  enabled: true
+  mode: deployment
+  image:
+    registry: ghcr.io/cerbos
+    repository: cerbos
+    tag: "0.57.0"
+  replicaCount: 2
+  httpPort: 3592
+  grpcPort: 3593
+  storage:
+    # Policies are the same files as policies/cerbos/policies in this repository.
+    # git: Cerbos pulls them itself (no image rebuild for a policy change).
+    driver: git
+    git:
+      url: https://github.com/your-org/interview-agent.git
+      branch: main
+      subDir: policies/cerbos/policies
+      updatePollInterval: 60s
+      # Secret with `ssh_key` or `token` for private repositories (empty = public repo).
+      existingSecret: ""
+  schemaEnforcement: reject
+  # Decision logs as JSON on stdout -> log pipeline -> region log store.
+  auditToStdout: true
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  nodeSelector:
+    interview-agent/pool: general
+
+# One-shot Alembic migration (pre-install / pre-upgrade hook). Seeding only in dev-like
+# environments.
+migrate:
+  enabled: true
+  seed: false
+  backoffLimit: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+  hosts:
+    api: ""                  # default api.<global.domain>
+    console: ""
+    candidate: ""
+  tls:
+    enabled: true
+    # For nginx-style ingresses; the ALB controller uses ACM via annotations instead.
+    secretName: ""
+
+networkPolicy:
+  enabled: true
+  # Namespace that hosts the ingress controller / ALB target registration source.
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress
+  # VPC CIDR (RDS, ElastiCache, VPC endpoints). From terraform output.
+  dataStoreCidrs: ["10.40.0.0/16"]
+  # Vendor egress (Anthropic, Deepgram, Cartesia, Persona/Onfido, LiveKit Cloud) on 443.
+  # Tighten per region to the vendors' published ranges.
+  vendorEgressCidrs: ["0.0.0.0/0"]

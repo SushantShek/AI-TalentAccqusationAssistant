@@ -1,0 +1,14 @@
+packages:
+  - "console"
+  - "candidate"
+  - "packages/*"
+
+allowBuilds:
+  unrs-resolver: set this to true or false
+
+# pnpm 10 blocks dependency lifecycle scripts unless allow-listed.
+# These packages ship native binaries and need their install scripts.
+onlyBuiltDependencies:
+  - "@tailwindcss/oxide"
+  - sharp
+  - unrs-resolver

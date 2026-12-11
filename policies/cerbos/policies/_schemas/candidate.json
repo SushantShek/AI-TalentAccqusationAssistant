@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cerbos:///candidate.json",
+  "title": "candidate resource attributes (docs/AUTHZ.md)",
+  "type": "object",
+  "properties": {
+    "region": { "type": "string" },
+    "business_unit": { "type": "string" },
+    "requisition_id": { "type": "string" },
+    "owner_id": { "type": "string", "description": "May be empty." },
+    "contains_pii": { "type": "boolean", "const": true }
+  },
+  "required": ["region", "business_unit", "requisition_id", "contains_pii"],
+  "additionalProperties": true
+}

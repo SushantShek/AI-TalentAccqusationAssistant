@@ -1,0 +1,31 @@
+# LiveKit server -- local development configuration.
+# Mounted at /etc/livekit.yaml in docker-compose.yml.
+# Reference: https://docs.livekit.io/home/self-hosting/deployment/
+
+port: 7880
+
+# Dev mode: relaxes the production-only checks (notably the >=32-char API secret
+# requirement) so the short `devkey`/`devsecret` pair below is accepted.
+development: true
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+
+redis:
+  address: redis:6379
+
+# API key -> secret. Must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in .env.
+keys:
+  devkey: devsecret
+
+room:
+  auto_create: true
+  empty_timeout: 300
+  max_participants: 10
+
+logging:
+  level: info
+  json: false

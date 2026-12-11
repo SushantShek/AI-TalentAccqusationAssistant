@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "../../../packages/ui/src/theme.css";
+
+/* Tailwind scans the shared UI package so its class names are generated. */
+@source "../../../packages/ui/src";
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--color-surface-sunken);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Native dialog backdrop */
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

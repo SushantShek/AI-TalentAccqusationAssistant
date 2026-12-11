@@ -1,0 +1,60 @@
+# Derived roles = token role + the ABAC condition the rules table attaches to it.
+# Resource policies grant actions to these instead of to raw roles, so "recruiter in
+# scope" or "reviewer assigned to the requisition" is defined exactly once.
+---
+apiVersion: api.cerbos.dev/v1
+description: Roles scoped by region, business unit and requisition assignment (docs/AUTHZ.md).
+derivedRoles:
+  name: scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  definitions:
+    # recruiter whose regions and business units cover the resource
+    - name: recruiter_in_scope
+      parentRoles: [recruiter]
+      condition:
+        match:
+          expr: V.scope_ok
+
+    # reviewer in scope AND assigned to the resource's requisition
+    - name: reviewer_assigned
+      parentRoles: [reviewer]
+      condition:
+        match:
+          expr: V.scope_ok && V.assigned
+
+    # hiring manager in scope (requisition read)
+    - name: hiring_manager_in_scope
+      parentRoles: [hiring_manager]
+      condition:
+        match:
+          expr: V.scope_ok
+
+    # hiring manager in scope AND assigned (interview, report, transcript)
+    - name: hiring_manager_assigned
+      parentRoles: [hiring_manager]
+      condition:
+        match:
+          expr: V.scope_ok && V.assigned
+
+    # interviewer (human interviewer using the console copilot) in scope AND assigned
+    - name: interviewer_assigned
+      parentRoles: [interviewer]
+      condition:
+        match:
+          expr: V.scope_ok && V.assigned
+
+    # admin in scope (requisition read; PII only with clearances, checked per policy)
+    - name: admin_in_scope
+      parentRoles: [admin]
+      condition:
+        match:
+          expr: V.scope_ok
+
+    # compliance is region-scoped only (business unit does not apply)
+    - name: compliance_in_region
+      parentRoles: [compliance]
+      condition:
+        match:
+          expr: V.region_ok

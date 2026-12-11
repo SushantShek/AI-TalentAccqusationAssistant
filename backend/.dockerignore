@@ -1,0 +1,36 @@
+# Keep the build context small and deterministic: only pyproject/uv.lock/README (deps),
+# interview_agent/, alembic/, alembic.ini and scripts/ are COPYed by the Dockerfile.
+.venv/
+.uv/
+.uv-cache/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+build/
+dist/
+*.egg-info/
+tests/
+.env
+.env.*
+*.log
+.git/
+.github/
+Dockerfile
+.dockerignore
+# Certificates and keys never enter the normal build context; the corporate root CA is passed
+# as the named context `corpca` (see docker-compose.yml and infra/certs/README.md).
+*.cer
+*.crt
+*.pem
+*.p12
+*.pfx
+*.key
+reports/

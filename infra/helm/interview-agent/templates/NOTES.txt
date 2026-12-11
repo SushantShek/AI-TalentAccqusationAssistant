@@ -1,0 +1,15 @@
+interview-agent {{ .Chart.Version }} deployed to {{ .Release.Namespace }}
+  environment: {{ .Values.global.environment }}   region: {{ .Values.global.region }}
+
+Hostnames:
+  console    https://{{ include "interview-agent.host.console" . }}
+  candidate  https://{{ include "interview-agent.host.candidate" . }}
+  api        https://{{ include "interview-agent.host.api" . }}
+
+Cerbos: {{ .Values.cerbos.mode }} mode, policies from {{ .Values.cerbos.storage.git.url }} ({{ .Values.cerbos.storage.git.branch }}/{{ .Values.cerbos.storage.git.subDir }})
+
+Next steps:
+  * set serviceAccounts.*.annotations["eks.amazonaws.com/role-arn"] from `terraform output cell`
+  * confirm the ExternalSecret synced:  kubectl -n {{ .Release.Namespace }} get externalsecret
+  * watch the migration job:            kubectl -n {{ .Release.Namespace }} logs job/{{ include "interview-agent.fullname" . }}-migrate
+  * agent capacity:                      kubectl -n {{ .Release.Namespace }} get hpa {{ include "interview-agent.fullname" . }}-agent

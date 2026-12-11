@@ -1,0 +1,202 @@
+# Shared principal fixtures for the policy tests. Names encode the scenario:
+#   <role>_<scope>[_<clearances>][_<assignment>]
+# ids are stable so owner checks (R.attr.owner_id == P.id) can be tested.
+---
+principals:
+  # ---- recruiters --------------------------------------------------------
+  recruiter_in:                          # in region + BU, no clearances, no assignments
+    id: recruiter-1
+    roles: [recruiter]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: []
+      assigned_requisitions: []
+  recruiter_in_pii_idv:                  # same person as recruiter-1 with both clearances
+    id: recruiter-1
+    roles: [recruiter]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [pii, idv]
+      assigned_requisitions: []
+  recruiter_in_idv_assigned:             # idv clearance, assigned to req-1, NOT the owner
+    id: recruiter-2
+    roles: [recruiter]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [idv]
+      assigned_requisitions: [req-1]
+  recruiter_in_idv_unassigned:           # idv clearance, neither assigned nor owner
+    id: recruiter-3
+    roles: [recruiter]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [idv]
+      assigned_requisitions: [req-2]
+  recruiter_other_region:                # eu-central-1 only
+    id: recruiter-4
+    roles: [recruiter]
+    attr:
+      regions: [eu-central-1]
+      business_units: [Digital]
+      clearances: [pii, idv]
+      assigned_requisitions: [req-1]
+  recruiter_other_bu:                    # right region, wrong business unit
+    id: recruiter-5
+    roles: [recruiter]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Cloud]
+      clearances: [pii, idv]
+      assigned_requisitions: [req-1]
+  recruiter_global:                      # global / all with every clearance
+    id: recruiter-6
+    roles: [recruiter]
+    attr:
+      regions: [global]
+      business_units: [all]
+      clearances: [pii, idv]
+      assigned_requisitions: []
+  recruiter_no_attrs:                    # malformed token: no list attributes at all
+    id: recruiter-7
+    roles: [recruiter]
+    attr: {}
+
+  # ---- reviewers ---------------------------------------------------------
+  reviewer_assigned:                     # in scope, assigned, no clearances
+    id: reviewer-1
+    roles: [reviewer]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: []
+      assigned_requisitions: [req-1]
+  reviewer_assigned_pii_idv:
+    id: reviewer-2
+    roles: [reviewer]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [pii, idv]
+      assigned_requisitions: [req-1]
+  reviewer_unassigned:                   # in scope but assigned elsewhere
+    id: reviewer-3
+    roles: [reviewer]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [pii, idv]
+      assigned_requisitions: [req-2]
+  interviewer_assigned:                  # in scope, assigned: runs the copilot
+    id: interviewer-1
+    roles: [interviewer]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: []
+      assigned_requisitions: [req-1]
+  interviewer_unassigned:                # in scope, assigned elsewhere
+    id: interviewer-2
+    roles: [interviewer]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: []
+      assigned_requisitions: [req-2]
+  reviewer_assigned_other_region:        # assigned but region does not cover the resource
+    id: reviewer-4
+    roles: [reviewer]
+    attr:
+      regions: [eu-central-1]
+      business_units: [Digital]
+      clearances: [pii, idv]
+      assigned_requisitions: [req-1]
+
+  # ---- hiring managers ---------------------------------------------------
+  hiring_manager_assigned:
+    id: hm-1
+    roles: [hiring_manager]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: []
+      assigned_requisitions: [req-1]
+  hiring_manager_assigned_pii:
+    id: hm-2
+    roles: [hiring_manager]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [pii]
+      assigned_requisitions: [req-1]
+  hiring_manager_unassigned:
+    id: hm-3
+    roles: [hiring_manager]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Digital]
+      clearances: [pii]
+      assigned_requisitions: []
+
+  # ---- admins ------------------------------------------------------------
+  admin_global:                          # the dev realm admin: global/all, no clearances
+    id: admin-1
+    roles: [admin]
+    attr:
+      regions: [global]
+      business_units: [all]
+      clearances: []
+      assigned_requisitions: []
+  admin_global_cleared:                  # admin explicitly granted both clearances
+    id: admin-2
+    roles: [admin]
+    attr:
+      regions: [global]
+      business_units: [all]
+      clearances: [pii, idv]
+      assigned_requisitions: []
+  admin_other_region_cleared:            # cleared but out of region
+    id: admin-3
+    roles: [admin]
+    attr:
+      regions: [eu-central-1]
+      business_units: [Cloud]
+      clearances: [pii, idv]
+      assigned_requisitions: []
+
+  # ---- compliance --------------------------------------------------------
+  compliance_global:                     # the dev realm compliance user: global/all, no clearances
+    id: compliance-1
+    roles: [compliance]
+    attr:
+      regions: [global]
+      business_units: [all]
+      clearances: []
+      assigned_requisitions: []
+  compliance_global_pii:
+    id: compliance-2
+    roles: [compliance]
+    attr:
+      regions: [global]
+      business_units: [all]
+      clearances: [pii]
+      assigned_requisitions: []
+  compliance_eu_pii:                     # cleared for eu-central-1 only
+    id: compliance-3
+    roles: [compliance]
+    attr:
+      regions: [eu-central-1]
+      business_units: [all]
+      clearances: [pii]
+      assigned_requisitions: []
+  compliance_other_bu_only:              # region ok, BU irrelevant for compliance
+    id: compliance-4
+    roles: [compliance]
+    attr:
+      regions: [ap-south-1]
+      business_units: [Cloud]
+      clearances: []
+      assigned_requisitions: []

@@ -1,0 +1,45 @@
+# Rules table: audit_event read for compliance when region_ok. Nobody else.
+---
+name: AuditEventPolicy
+description: Audit log is compliance-only and region-scoped.
+tests:
+  - name: compliance reads audit events in the regions it is cleared for
+    input:
+      principals: [compliance_global, compliance_eu_pii, compliance_other_bu_only]
+      resources: [audit_event_in, audit_event_eu]
+      actions: [read]
+    expected:
+      - principal: compliance_global
+        resource: audit_event_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: compliance_global
+        resource: audit_event_eu
+        actions: { read: EFFECT_ALLOW }
+      - principal: compliance_eu_pii
+        resource: audit_event_in
+        actions: { read: EFFECT_DENY }
+      - principal: compliance_eu_pii
+        resource: audit_event_eu
+        actions: { read: EFFECT_ALLOW }
+      - principal: compliance_other_bu_only     # BU does not matter for compliance
+        resource: audit_event_in
+        actions: { read: EFFECT_ALLOW }
+
+  - name: no other role reads the audit log
+    input:
+      principals: [admin_global_cleared, recruiter_global, reviewer_assigned_pii_idv, hiring_manager_assigned_pii]
+      resources: [audit_event_in]
+      actions: [read]
+    expected:
+      - principal: admin_global_cleared
+        resource: audit_event_in
+        actions: { read: EFFECT_DENY }
+      - principal: recruiter_global
+        resource: audit_event_in
+        actions: { read: EFFECT_DENY }
+      - principal: reviewer_assigned_pii_idv
+        resource: audit_event_in
+        actions: { read: EFFECT_DENY }
+      - principal: hiring_manager_assigned_pii
+        resource: audit_event_in
+        actions: { read: EFFECT_DENY }

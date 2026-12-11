@@ -1,0 +1,180 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $sel := dict "root" . }}
+# Default deny for every pod of this release; the policies below open exactly what the
+# architecture needs (docs/DESIGN.md section 3). DNS is allowed everywhere.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-default-deny
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Ingress controller -> api / console / candidate
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-from-ingress
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [{{ .Release.Name }}]
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, console, candidate]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressNamespaceSelector | nindent 14 }}
+        # ALB target-type ip registers pods directly: allow the VPC too.
+        {{- range .Values.networkPolicy.dataStoreCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+---
+# console / candidate / worker / agent -> api
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-to-api
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/instance
+                operator: In
+                values: [{{ .Release.Name }}]
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [console, candidate, worker, agent, migrate]
+      ports:
+        - protocol: TCP
+          port: {{ .Values.api.port }}
+---
+# Only the api talks to Cerbos (deployment mode; in sidecar mode it is localhost).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-to-cerbos
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "cerbos") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "interview-agent.selectorLabels" (dict "root" . "component" "api") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.cerbos.httpPort }}
+        - protocol: TCP
+          port: {{ .Values.cerbos.grpcPort }}
+---
+# Backend egress: data stores + VPC endpoints (VPC CIDR), vendors on 443, in-release pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-backend-egress
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [{{ .Release.Name }}]
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, worker, agent, migrate, cerbos]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+    {{- range .Values.networkPolicy.dataStoreCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . }}
+    {{- end }}
+    {{- range .Values.networkPolicy.vendorEgressCidrs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . }}
+            except: ["169.254.169.254/32"]   # never the instance metadata service
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+    {{- if .Values.agent.enabled }}
+    # WebRTC media between the agent and LiveKit (UDP range + TCP fallback).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["169.254.169.254/32"]
+      ports:
+        - protocol: UDP
+          port: 1024
+          endPort: 65535
+        - protocol: TCP
+          port: 7881
+    {{- end }}
+---
+# Frontends only reach the api (server-side fetches); the browser does the rest.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "interview-agent.fullname" . }}-frontend-egress
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [{{ .Release.Name }}]
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [console, candidate]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "interview-agent.selectorLabels" (dict "root" . "component" "api") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.api.port }}
+{{- end }}

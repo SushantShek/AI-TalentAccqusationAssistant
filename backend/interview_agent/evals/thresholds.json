@@ -1,0 +1,8 @@
+{
+  "min_exact": 0.70,
+  "min_within_one": 0.95,
+  "max_off_by_two": 0,
+  "max_abs_bias": 0.35,
+  "min_nee_agreement": 1.0,
+  "max_errors": 0
+}

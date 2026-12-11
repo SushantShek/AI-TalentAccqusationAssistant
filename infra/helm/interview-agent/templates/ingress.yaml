@@ -1,0 +1,61 @@
+{{- if .Values.ingress.enabled }}
+# One Ingress, three hosts. The console and candidate apps are separate deployments with
+# separate origins (docs/DESIGN.md section 12 "Candidate-facing boundary").
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "interview-agent.fullname" . }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.secretName }}
+  tls:
+    - secretName: {{ .Values.ingress.tls.secretName }}
+      hosts:
+        - {{ include "interview-agent.host.api" . }}
+        - {{ include "interview-agent.host.console" . }}
+        - {{ include "interview-agent.host.candidate" . }}
+  {{- end }}
+  rules:
+    {{- if .Values.api.enabled }}
+    - host: {{ include "interview-agent.host.api" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "interview-agent.componentName" (dict "root" . "component" "api") }}
+                port:
+                  name: http
+    {{- end }}
+    {{- if .Values.console.enabled }}
+    - host: {{ include "interview-agent.host.console" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "interview-agent.componentName" (dict "root" . "component" "console") }}
+                port:
+                  name: http
+    {{- end }}
+    {{- if .Values.candidate.enabled }}
+    - host: {{ include "interview-agent.host.candidate" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "interview-agent.componentName" (dict "root" . "component" "candidate") }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

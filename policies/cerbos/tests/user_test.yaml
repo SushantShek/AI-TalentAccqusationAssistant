@@ -1,0 +1,36 @@
+# Rules table: user read/manage for admin (unconditional). Nobody else.
+---
+name: UserPolicy
+description: User and role management is admin-only.
+tests:
+  - name: any admin reads and manages users regardless of region attributes
+    input:
+      principals: [admin_global, admin_other_region_cleared]
+      resources: [user_record]
+      actions: [read, manage]
+    expected:
+      - principal: admin_global
+        resource: user_record
+        actions: { read: EFFECT_ALLOW, manage: EFFECT_ALLOW }
+      - principal: admin_other_region_cleared
+        resource: user_record
+        actions: { read: EFFECT_ALLOW, manage: EFFECT_ALLOW }
+
+  - name: other roles cannot read or manage users
+    input:
+      principals: [recruiter_global, reviewer_assigned_pii_idv, hiring_manager_assigned_pii, compliance_global_pii]
+      resources: [user_record]
+      actions: [read, manage]
+    expected:
+      - principal: recruiter_global
+        resource: user_record
+        actions: { read: EFFECT_DENY, manage: EFFECT_DENY }
+      - principal: reviewer_assigned_pii_idv
+        resource: user_record
+        actions: { read: EFFECT_DENY, manage: EFFECT_DENY }
+      - principal: hiring_manager_assigned_pii
+        resource: user_record
+        actions: { read: EFFECT_DENY, manage: EFFECT_DENY }
+      - principal: compliance_global_pii
+        resource: user_record
+        actions: { read: EFFECT_DENY, manage: EFFECT_DENY }

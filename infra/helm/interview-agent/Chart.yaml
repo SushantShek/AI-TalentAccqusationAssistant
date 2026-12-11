@@ -1,0 +1,16 @@
+apiVersion: v2
+name: interview-agent
+description: Interview Agent regional cell -- API, Celery workers, LiveKit voice agent, console, candidate app and the Cerbos PDP.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/your-org/interview-agent
+sources:
+  - https://github.com/your-org/interview-agent
+keywords: [interview, livekit, fastapi, cerbos]
+maintainers:
+  - name: platform
+    email: platform@example.com
+annotations:
+  interview-agent/design: docs/DESIGN.md section 17

@@ -1,0 +1,45 @@
+# report: recruiter read_published (scope_ok); reviewer read_draft/read_published/override/publish
+# (scope_ok + assigned); hiring_manager read_published/comment (scope_ok + assigned); compliance
+# read_published (region_ok). The API chooses read_draft vs read_published from R.attr.status and
+# additionally blocks publish when the IDV check is unconfirmed or an override lacks a reason.
+---
+apiVersion: api.cerbos.dev/v1
+description: Interview reports (draft and published grades, overrides, publish).
+resourcePolicy:
+  version: default
+  resource: report
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///report.json
+  rules:
+    - name: recruiter-read-published-in-scope
+      actions: [read_published]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+
+    - name: reviewer-review-assigned
+      actions: [read_draft, read_published, override, publish]
+      effect: EFFECT_ALLOW
+      derivedRoles: [reviewer_assigned]
+
+    - name: interviewer-read-draft-assigned
+      actions: [read_draft]
+      effect: EFFECT_ALLOW
+      derivedRoles: [interviewer_assigned]
+
+    - name: hiring-manager-read-and-comment-assigned
+      actions: [read_published, comment]
+      effect: EFFECT_ALLOW
+      derivedRoles: [hiring_manager_assigned]
+
+    - name: compliance-read-published-in-region
+      actions: [read_published]
+      effect: EFFECT_ALLOW
+      derivedRoles: [compliance_in_region]

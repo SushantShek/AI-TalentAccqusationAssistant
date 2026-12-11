@@ -1,0 +1,115 @@
+# Rules table: recruiter read (scope_ok && idv), decide (also assigned or owner); reviewer read
+# (scope_ok && assigned && idv); admin read only with idv clearance; compliance read (region_ok).
+---
+name: IdvCheckPolicy
+description: ID-verification checks need the idv clearance; only recruiters decide.
+tests:
+  - name: recruiter without the idv clearance is denied
+    input:
+      principals: [recruiter_in]
+      resources: [idv_check_in]
+      actions: [read, decide]
+    expected:
+      - principal: recruiter_in
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+
+  - name: owner recruiter with idv clearance reads and decides; not on someone else's check
+    input:
+      principals: [recruiter_in_pii_idv]
+      resources: [idv_check_in, idv_check_other_owner]
+      actions: [read, decide]
+    expected:
+      - principal: recruiter_in_pii_idv
+        resource: idv_check_in
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_ALLOW }
+      - principal: recruiter_in_pii_idv
+        resource: idv_check_other_owner
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+
+  - name: assigned recruiter decides on any check of the requisition; unassigned only reads
+    input:
+      principals: [recruiter_in_idv_assigned, recruiter_in_idv_unassigned]
+      resources: [idv_check_other_owner]
+      actions: [read, decide]
+    expected:
+      - principal: recruiter_in_idv_assigned
+        resource: idv_check_other_owner
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_ALLOW }
+      - principal: recruiter_in_idv_unassigned
+        resource: idv_check_other_owner
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+
+  - name: recruiter out of region is denied even when cleared and assigned
+    input:
+      principals: [recruiter_other_region]
+      resources: [idv_check_in]
+      actions: [read, decide]
+    expected:
+      - principal: recruiter_other_region
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+
+  - name: reviewer reads only when assigned and idv-cleared, never decides
+    input:
+      principals: [reviewer_assigned, reviewer_assigned_pii_idv, reviewer_unassigned]
+      resources: [idv_check_in]
+      actions: [read, decide]
+    expected:
+      - principal: reviewer_assigned
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+      - principal: reviewer_assigned_pii_idv
+        resource: idv_check_in
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+      - principal: reviewer_unassigned
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+
+  - name: hiring manager has no IDV access
+    input:
+      principals: [hiring_manager_assigned_pii]
+      resources: [idv_check_in]
+      actions: [read, decide]
+    expected:
+      - principal: hiring_manager_assigned_pii
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+
+  - name: admin has no IDV access without the idv clearance and never decides
+    input:
+      principals: [admin_global, admin_global_cleared]
+      resources: [idv_check_in]
+      actions: [read, decide]
+    expected:
+      - principal: admin_global
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+      - principal: admin_global_cleared
+        resource: idv_check_in
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+
+  - name: compliance reads in region (BU ignored) and never decides
+    input:
+      principals: [compliance_global, compliance_eu_pii, compliance_other_bu_only]
+      resources: [idv_check_in, idv_check_eu]
+      actions: [read, decide]
+    expected:
+      - principal: compliance_global
+        resource: idv_check_in
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+      - principal: compliance_global
+        resource: idv_check_eu
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+      - principal: compliance_eu_pii
+        resource: idv_check_in
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }
+      - principal: compliance_eu_pii
+        resource: idv_check_eu
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+      - principal: compliance_other_bu_only
+        resource: idv_check_in
+        actions: { read: EFFECT_ALLOW, decide: EFFECT_DENY }
+      - principal: compliance_other_bu_only
+        resource: idv_check_eu
+        actions: { read: EFFECT_DENY, decide: EFFECT_DENY }

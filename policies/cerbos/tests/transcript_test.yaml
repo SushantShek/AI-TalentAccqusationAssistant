@@ -1,0 +1,92 @@
+# Rules table: recruiter read (scope_ok && pii); reviewer read (scope_ok && assigned, no clearance);
+# hiring_manager read (scope_ok && assigned && pii); admin read only with pii clearance (scope_ok);
+# compliance read (region_ok && pii).
+---
+name: TranscriptPolicy
+description: Transcript reads need scope plus (for most roles) the pii clearance.
+tests:
+  - name: recruiter needs the pii clearance
+    input:
+      principals: [recruiter_in, recruiter_in_pii_idv, recruiter_global, recruiter_other_region]
+      resources: [transcript_in]
+      actions: [read]
+    expected:
+      - principal: recruiter_in
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: recruiter_in_pii_idv
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: recruiter_global
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: recruiter_other_region      # has pii, wrong region
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+
+  - name: assigned reviewer reads without a clearance; unassigned or out-of-region does not
+    input:
+      principals: [reviewer_assigned, reviewer_unassigned, reviewer_assigned_other_region]
+      resources: [transcript_in]
+      actions: [read]
+    expected:
+      - principal: reviewer_assigned
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: reviewer_unassigned
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: reviewer_assigned_other_region
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+
+  - name: hiring manager needs assignment and the pii clearance
+    input:
+      principals: [hiring_manager_assigned, hiring_manager_assigned_pii, hiring_manager_unassigned]
+      resources: [transcript_in]
+      actions: [read]
+    expected:
+      - principal: hiring_manager_assigned
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: hiring_manager_assigned_pii
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: hiring_manager_unassigned    # has pii, not assigned
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+
+  - name: admin has no PII access without clearances
+    input:
+      principals: [admin_global, admin_global_cleared, admin_other_region_cleared]
+      resources: [transcript_in]
+      actions: [read]
+    expected:
+      - principal: admin_global
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: admin_global_cleared
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: admin_other_region_cleared
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+
+  - name: compliance reads in region with pii clearance only
+    input:
+      principals: [compliance_global, compliance_global_pii, compliance_eu_pii, compliance_other_bu_only]
+      resources: [transcript_in]
+      actions: [read]
+    expected:
+      - principal: compliance_global
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: compliance_global_pii
+        resource: transcript_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: compliance_eu_pii
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }
+      - principal: compliance_other_bu_only
+        resource: transcript_in
+        actions: { read: EFFECT_DENY }

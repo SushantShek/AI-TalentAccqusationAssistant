@@ -1,0 +1,22 @@
+# user: admin read/manage, unconditionally (admins manage users and role assignments).
+---
+apiVersion: api.cerbos.dev/v1
+description: User records and role / attribute assignments.
+resourcePolicy:
+  version: default
+  resource: user
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///user.json
+  rules:
+    - name: admin-read-and-manage
+      actions: [read, manage]
+      effect: EFFECT_ALLOW
+      roles: [admin]

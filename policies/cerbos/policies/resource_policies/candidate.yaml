@@ -1,0 +1,34 @@
+# candidate: recruiter only (create/read/upload_resume when scope_ok). Always contains PII;
+# no other role reads candidate records directly (reports and transcripts have their own policies).
+---
+apiVersion: api.cerbos.dev/v1
+description: Candidate records (contain PII).
+resourcePolicy:
+  version: default
+  resource: candidate
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///candidate.json
+  rules:
+    - name: recruiter-manage-in-scope
+      actions: [create, read, upload_resume]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+
+    # Candidates are not tied to one requisition, so the API sends them with an empty
+    # business_unit (business-unit scope is enforced on the interview instead). Region
+    # still applies. This mirrors LocalAuthorizer (`not r.business_unit`).
+    - name: recruiter-manage-unscoped-business-unit
+      actions: [create, read, upload_resume]
+      effect: EFFECT_ALLOW
+      roles: [recruiter]
+      condition:
+        match:
+          expr: V.region_ok && R.attr.business_unit == ""

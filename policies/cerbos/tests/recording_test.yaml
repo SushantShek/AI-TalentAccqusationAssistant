@@ -1,0 +1,76 @@
+# Rules table: recording read always needs the pii clearance. recruiter (scope_ok), reviewer
+# (scope_ok && assigned), admin (scope_ok), compliance (region_ok). hiring_manager: never.
+---
+name: RecordingPolicy
+description: Recordings need the pii clearance for every role.
+tests:
+  - name: recruiter needs scope and pii
+    input:
+      principals: [recruiter_in, recruiter_in_pii_idv, recruiter_other_bu]
+      resources: [recording_in]
+      actions: [read]
+    expected:
+      - principal: recruiter_in
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+      - principal: recruiter_in_pii_idv
+        resource: recording_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: recruiter_other_bu           # has pii, wrong BU
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+
+  - name: reviewer needs assignment and pii (transcript alone did not need pii)
+    input:
+      principals: [reviewer_assigned, reviewer_assigned_pii_idv, reviewer_unassigned]
+      resources: [recording_in]
+      actions: [read]
+    expected:
+      - principal: reviewer_assigned
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+      - principal: reviewer_assigned_pii_idv
+        resource: recording_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: reviewer_unassigned
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+
+  - name: hiring manager never reads recordings
+    input:
+      principals: [hiring_manager_assigned_pii]
+      resources: [recording_in]
+      actions: [read]
+    expected:
+      - principal: hiring_manager_assigned_pii
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+
+  - name: admin has no PII access without clearances
+    input:
+      principals: [admin_global, admin_global_cleared]
+      resources: [recording_in]
+      actions: [read]
+    expected:
+      - principal: admin_global
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+      - principal: admin_global_cleared
+        resource: recording_in
+        actions: { read: EFFECT_ALLOW }
+
+  - name: compliance reads in region with pii clearance only
+    input:
+      principals: [compliance_global, compliance_global_pii, compliance_eu_pii]
+      resources: [recording_in]
+      actions: [read]
+    expected:
+      - principal: compliance_global
+        resource: recording_in
+        actions: { read: EFFECT_DENY }
+      - principal: compliance_global_pii
+        resource: recording_in
+        actions: { read: EFFECT_ALLOW }
+      - principal: compliance_eu_pii
+        resource: recording_in
+        actions: { read: EFFECT_DENY }

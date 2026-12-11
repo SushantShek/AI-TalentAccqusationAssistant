@@ -1,0 +1,87 @@
+{{- if .Values.candidate.enabled }}
+{{- $name := include "interview-agent.componentName" (dict "root" . "component" "candidate") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: candidate
+spec:
+  replicas: {{ .Values.candidate.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "candidate") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "interview-agent.selectorLabels" (dict "root" . "component" "candidate") | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000      # `node` user in the Next.js images
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: candidate
+          image: {{ include "interview-agent.image" (dict "root" . "image" .Values.candidate.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.candidate.port }}
+          env:
+            - name: PORT
+              value: {{ .Values.candidate.port | quote }}
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            # Server-side calls stay inside the cluster; NEXT_PUBLIC_* were baked at build.
+            - name: API_BASE_URL
+              value: http://{{ include "interview-agent.componentName" (dict "root" . "component" "api") }}
+            {{- with .Values.candidate.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            {{- toYaml .Values.candidate.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      {{- with .Values.candidate.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.candidate.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: candidate
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  selector:
+    {{- include "interview-agent.selectorLabels" (dict "root" . "component" "candidate") | nindent 4 }}
+{{- end }}

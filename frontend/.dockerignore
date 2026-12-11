@@ -1,0 +1,22 @@
+# Build context is the pnpm workspace root (frontend/). Keep it lean.
+**/node_modules/
+**/.next/
+**/out/
+**/.turbo/
+**/*.tsbuildinfo
+**/coverage/
+**/.eslintcache
+**/Dockerfile
+**/.dockerignore
+.pnpm-store/
+*.log
+.env
+.env.*
+!.env.example
+# Certificates and keys never enter the normal build context (see infra/certs/README.md).
+**/*.cer
+**/*.crt
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.key

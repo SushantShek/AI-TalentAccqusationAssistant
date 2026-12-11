@@ -1,0 +1,35 @@
+# Named conditions shared by every policy (docs/AUTHZ.md, "Helper conditions").
+#
+#   region_ok : "global" in P.attr.regions || R.attr.region in P.attr.regions
+#   bu_ok     : "all" in P.attr.business_units || R.attr.business_unit in P.attr.business_units
+#   assigned  : R.attr.requisition_id in P.attr.assigned_requisitions
+#   scope_ok  : region_ok && bu_ok
+#
+# Every list attribute is guarded with has() so a principal that lacks the attribute is
+# denied cleanly instead of raising a CEL evaluation error (which Cerbos also treats as a
+# deny, but logs as an error on every request).
+---
+apiVersion: api.cerbos.dev/v1
+description: Helper conditions from docs/AUTHZ.md, importable as V.<name>.
+exportVariables:
+  name: authz_conditions
+  definitions:
+    region_ok: |-
+      has(P.attr.regions) &&
+      (("global" in P.attr.regions) || (R.attr.region in P.attr.regions))
+    bu_ok: |-
+      has(P.attr.business_units) &&
+      (("all" in P.attr.business_units) || (R.attr.business_unit in P.attr.business_units))
+    assigned: |-
+      has(P.attr.assigned_requisitions) &&
+      (R.attr.requisition_id in P.attr.assigned_requisitions)
+    scope_ok: |-
+      V.region_ok && V.bu_ok
+    # Clearances (docs/AUTHZ.md principal attribute `clearances`: pii, idv).
+    pii_cleared: |-
+      has(P.attr.clearances) && ("pii" in P.attr.clearances)
+    idv_cleared: |-
+      has(P.attr.clearances) && ("idv" in P.attr.clearances)
+    # Resource owner (requisition / idv_check owner_id is the creating recruiter's subject).
+    is_owner: |-
+      has(R.attr.owner_id) && R.attr.owner_id != "" && R.attr.owner_id == P.id

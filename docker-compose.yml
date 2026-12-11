@@ -1,0 +1,416 @@
+# Interview Agent -- local development stack.
+#
+#   podman compose up -d                           # infra only (postgres, redis, minio, livekit, keycloak, cerbos)
+#   podman compose --profile app up -d --build     # + migrate, api, worker, agent, console, candidate
+#   podman compose --profile observability up -d   # + langfuse (once configured, see below)
+#
+# Written for Podman Desktop (`podman compose` delegates to docker-compose / podman-compose,
+# which must support the `env_file` long syntax, i.e. docker-compose >= 2.24). Plain
+# `docker compose` works with the same file.
+#
+# Application services live under the `app` profile so `make dev-up` keeps starting only the
+# infrastructure (the usual inner loop is `make api|worker|agent|console|candidate` on the
+# host with hot reload). The `app` profile runs the same images the Helm chart deploys.
+
+name: interview-agent
+
+networks:
+  interview:
+    name: interview
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  keycloak-data:
+
+# ---- shared fragments for the `app` profile services ------------------------
+x-backend-build: &backend-build
+  context: ./backend
+  dockerfile: Dockerfile
+  target: runtime
+  args:
+    # local Whisper for the copilot's server-side transcription (interviewer tab)
+    UV_EXTRAS: local-speech
+  additional_contexts:
+    corpca: ./infra/certs   # optional corporate root CA, see infra/certs/README.md
+
+# .env is optional for `podman compose config`; when present it supplies provider
+# switches and vendor keys. In-network addresses below take precedence over it.
+x-app-env-file: &app-env-file
+  - path: .env
+    required: false
+
+x-backend-env: &backend-env
+  APP_ENV: dev
+  DATABASE_URL: postgresql+asyncpg://interview:interview@postgres:5432/interview
+  SYNC_DATABASE_URL: postgresql+psycopg://interview:interview@postgres:5432/interview
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_ACCESS_KEY: minioadmin
+  S3_SECRET_KEY: minioadmin
+  # Tokens are issued to the browser by http://localhost:8080, so `iss` must stay the
+  # browser-facing URL; only the JWKS fetch goes over the compose network.
+  OIDC_ISSUER: http://localhost:8080/realms/interview
+  OIDC_JWKS_URL: http://keycloak:8080/realms/interview/protocol/openid-connect/certs
+  CERBOS_URL: http://cerbos:3592
+  LIVEKIT_URL: ws://livekit:7880
+  API_BASE_URL: http://api:8000
+  CANDIDATE_APP_URL: http://localhost:3001
+  CONSOLE_APP_URL: http://localhost:3000
+
+services:
+  # --------------------------------------------------------------------------
+  # Postgres 16 + pgvector (image ships the extension; init.sql enables it)
+  # --------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: interview-postgres
+    environment:
+      POSTGRES_DB: interview
+      POSTGRES_USER: interview
+      POSTGRES_PASSWORD: interview
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interview -d interview"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # Redis (cache, Celery broker/result backend, LiveKit coordination)
+  # --------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: interview-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # MinIO (S3-compatible object storage) + one-shot bucket bootstrap
+  # --------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: interview-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      # Newer MinIO images may not ship curl; fall back to the bundled `mc ready`.
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || mc ready local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [interview]
+
+  minio-init:
+    image: minio/mc
+    container_name: interview-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 minioadmin minioadmin
+        mc mb --ignore-existing \
+          local/recordings-ap-south-1 local/recordings-eu-central-1 local/recordings-us-east-1 \
+          local/idv-vault-ap-south-1 local/idv-vault-eu-central-1 local/idv-vault-us-east-1 \
+          local/uploads
+        mc ls local
+        echo "minio-init: buckets ready"
+    restart: "no"
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # LiveKit (WebRTC SFU for the voice/video interview)
+  # --------------------------------------------------------------------------
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: interview-livekit
+    command: ["--config", "/etc/livekit.yaml"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7880:7880"                 # HTTP / WebSocket signalling
+      - "7881:7881"                 # RTC over TCP
+      - "50000-50100:50000-50100/udp"  # RTC over UDP
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7880/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # Keycloak (OIDC identity provider) -- realm auto-imported from infra/keycloak
+  # Admin console: http://localhost:8080  (admin / admin)
+  # Dev users (password `password`): recruiter, reviewer, hiring_manager, admin, compliance
+  # --------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: interview-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - keycloak-data:/opt/keycloak/data/h2
+    healthcheck:
+      # The image has no curl/wget; probe the management port (9000) with bash's /dev/tcp.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # Cerbos (policy decision point)
+  # --------------------------------------------------------------------------
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:latest
+    container_name: interview-cerbos
+    command: ["server", "--config=/config/.cerbos.yaml"]
+    volumes:
+      - ./policies/cerbos/.cerbos.yaml:/config/.cerbos.yaml:ro
+      - ./policies/cerbos/policies:/policies:ro
+    ports:
+      - "3592:3592"   # HTTP
+      - "3593:3593"   # gRPC
+    healthcheck:
+      test: ["CMD", "/cerbos", "healthcheck", "--config=/config/.cerbos.yaml"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [interview]
+
+  # --------------------------------------------------------------------------
+  # Langfuse (LLM observability) -- OPTIONAL, profile `observability`
+  #
+  # Langfuse v3 needs its own Postgres DB, ClickHouse, Redis and S3 buckets plus
+  # ~15 env vars (NEXTAUTH_SECRET, SALT, ENCRYPTION_KEY, CLICKHOUSE_*, LANGFUSE_S3_*...).
+  # Rather than half-configure it here, start it from the upstream compose file:
+  #   https://github.com/langfuse/langfuse/blob/main/docker-compose.yml
+  # and point LANGFUSE_HOST / LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY in .env at it.
+  # A stub service is kept so `--profile observability` is a recognised profile.
+  # --------------------------------------------------------------------------
+  langfuse:
+    profiles: [observability]
+    image: langfuse/langfuse:3
+    container_name: interview-langfuse
+    environment:
+      # Placeholder; see the note above before enabling this service.
+      NEXTAUTH_URL: http://localhost:3100
+    ports:
+      - "3100:3000"
+    networks: [interview]
+
+  # ==========================================================================
+  # Application services -- profile `app`
+  #
+  #   podman compose --profile app up -d --build
+  #
+  # Images are the production ones (backend/Dockerfile, frontend/*/Dockerfile): no source
+  # mounts, no reload. For hot reload run the process on the host (`make api` etc.) against
+  # the infra services above, which publish their ports on localhost.
+  #
+  # `.env` is optional here: every in-network address is set explicitly below and
+  # overrides the localhost values from .env; .env still supplies provider switches and
+  # vendor keys (LLM_PROVIDER, ANTHROPIC_API_KEY, ...).
+  # ==========================================================================
+
+  # One-shot: schema migrations, then the demo seed (requisition, topic sheet, candidate).
+  # api / worker wait for it to finish successfully.
+  migrate:
+    profiles: [app]
+    build: *backend-build
+    image: interview-agent/backend:dev
+    container_name: interview-migrate
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        alembic upgrade head
+        if [ -f scripts/seed.py ]; then python scripts/seed.py; else echo "migrate: scripts/seed.py not present yet, skipping seed"; fi
+    env_file: *app-env-file
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    restart: "no"
+    networks: [interview]
+
+  api:
+    profiles: [app]
+    build: *backend-build
+    image: interview-agent/backend:dev
+    container_name: interview-api
+    command: ["uvicorn", "interview_agent.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    env_file: *app-env-file
+    environment: *backend-env
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      cerbos: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      # /healthz is the API's liveness route; /openapi.json is the FastAPI fallback.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/healthz >/dev/null || curl -fsS http://localhost:8000/openapi.json >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    networks: [interview]
+
+  worker:
+    profiles: [app]
+    build: *backend-build
+    image: interview-agent/backend:dev
+    container_name: interview-worker
+    command: ["celery", "-A", "interview_agent.workers.celery_app", "worker", "-l", "info", "--concurrency", "4"]
+    env_file: *app-env-file
+    environment: *backend-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A interview_agent.workers.celery_app inspect ping --timeout 5 >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+    networks: [interview]
+
+  # LiveKit Agents worker (voice pipeline). Built with the `voice` extra.
+  #
+  # NETWORKING: the agent exchanges WebRTC media with the LiveKit container. Inside the
+  # `interview` bridge network that works as-is: LiveKit advertises its container IP and
+  # the UDP range 50000-50100 is reachable container-to-container without publishing.
+  # If media does not flow (seen on hosts with strict container networking), switch the agent
+  # to host networking and point it at the published ports:
+  #     network_mode: host
+  #     environment: { LIVEKIT_URL: ws://localhost:7880, REDIS_URL: redis://localhost:6379/0,
+  #                    API_BASE_URL: http://localhost:8000 }
+  # and drop `networks:`/`depends_on`. Podman Desktop / Docker Desktop (macOS/Windows)
+  # run containers in a VM, so host networking does not reach the host; run the agent on the host there (`make agent`).
+  agent:
+    profiles: [app]
+    build:
+      <<: *backend-build
+      args:
+        UV_EXTRAS: voice            # livekit-agents + STT/TTS/LLM plugins
+    image: interview-agent/agent:dev
+    container_name: interview-agent
+    command: ["python", "-m", "interview_agent.agent.main", "start"]
+    env_file: *app-env-file
+    environment:
+      <<: *backend-env
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: devsecret
+    depends_on:
+      livekit: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      api: { condition: service_healthy }
+    # Rollouts are drain-based: the worker stops accepting rooms on SIGTERM and exits
+    # when its interviews end; give it up to an hour (mirrors the Helm chart).
+    stop_grace_period: 1h
+    restart: unless-stopped
+    networks: [interview]
+
+  console:
+    profiles: [app]
+    build:
+      context: ./frontend
+      dockerfile: console/Dockerfile
+      additional_contexts:
+        corpca: ./infra/certs
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-ws://localhost:7880}
+    image: interview-agent/console:dev
+    container_name: interview-console
+    env_file: *app-env-file
+    environment:
+      PORT: "3000"
+      API_BASE_URL: http://api:8000            # server-side calls stay on the compose network
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-ws://localhost:7880}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8080/realms/interview}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [interview]
+
+  candidate:
+    profiles: [app]
+    build:
+      context: ./frontend
+      dockerfile: candidate/Dockerfile
+      additional_contexts:
+        corpca: ./infra/certs
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-ws://localhost:7880}
+    image: interview-agent/candidate:dev
+    container_name: interview-candidate
+    env_file: *app-env-file
+    environment:
+      PORT: "3001"
+      API_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-ws://localhost:7880}
+    ports:
+      - "3001:3001"
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [interview]

@@ -1,0 +1,191 @@
+{{- if .Values.agent.enabled }}
+{{- $name := include "interview-agent.componentName" (dict "root" . "component" "agent") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  {{- if not .Values.agent.autoscaling.enabled }}
+  replicas: {{ .Values.agent.replicaCount }}
+  {{- end }}
+  # Drain-based rollout: surge a new pod, then let the old one finish its interviews.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "agent") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "interview-agent.selectorLabels" (dict "root" . "component" "agent") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.agent.metricsPort | quote }}
+        {{- with .Values.agent.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccounts.agent.name }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.agent.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      # An interview lasts up to 60 minutes. On SIGTERM the LiveKit Agents worker stops
+      # accepting new rooms and exits when its last room closes; Kubernetes must not kill
+      # it before then.
+      terminationGracePeriodSeconds: {{ .Values.agent.terminationGracePeriodSeconds }}
+      containers:
+        - name: agent
+          image: {{ include "interview-agent.image" (dict "root" . "image" .Values.agent.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            {{- toYaml .Values.agent.command | nindent 12 }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.agent.metricsPort }}
+          envFrom:
+            {{- include "interview-agent.backendEnvFrom" . | nindent 12 }}
+          env:
+            - name: AGENT_MAX_ROOMS_PER_POD
+              value: {{ .Values.agent.roomsPerPod | quote }}
+            - name: AGENT_METRICS_PORT
+              value: {{ .Values.agent.metricsPort | quote }}
+            {{- with .Values.agent.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          lifecycle:
+            # preStop drain hook: SIGTERM alone is enough for the LiveKit Agents worker
+            # (it marks itself unavailable to the LiveKit server and drains). The sleep
+            # gives the LiveKit server time to stop dispatching new jobs to this pod
+            # before the process receives SIGTERM; adjust if the agent exposes an
+            # explicit drain endpoint (e.g. `curl -X POST localhost:9090/drain`).
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          livenessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.agent.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "interview-agent.tmpVolumeMounts" . | nindent 12 }}
+            - name: model-cache
+              mountPath: /app/.cache
+      volumes:
+        {{- include "interview-agent.tmpVolumes" . | nindent 8 }}
+        - name: model-cache     # VAD / turn-detector model downloads
+          emptyDir: {}
+      {{- with .Values.agent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "interview-agent.selectorLabels" (dict "root" . "component" "agent") | nindent 20 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: metrics
+      port: {{ .Values.agent.metricsPort }}
+      targetPort: metrics
+  selector:
+    {{- include "interview-agent.selectorLabels" (dict "root" . "component" "agent") | nindent 4 }}
+{{- if .Values.agent.autoscaling.enabled }}
+---
+# Scales on rooms per pod (custom metric from the agent's /metrics via prometheus-adapter).
+# Placeholder until the adapter rule for `livekit_agent_rooms_per_pod` exists; until then
+# set autoscaling.enabled=false and size with replicaCount.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ .Values.agent.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.agent.autoscaling.maxReplicas }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.agent.autoscaling.scaleDownStabilizationSeconds }}
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 600
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+  metrics:
+    - type: Pods
+      pods:
+        metric:
+          name: {{ .Values.agent.autoscaling.metricName }}
+        target:
+          type: AverageValue
+          averageValue: {{ .Values.agent.autoscaling.targetAverageValue | quote }}
+{{- end }}
+{{- if .Values.agent.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "interview-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  maxUnavailable: {{ .Values.agent.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "interview-agent.selectorLabels" (dict "root" . "component" "agent") | nindent 6 }}
+{{- end }}
+{{- end }}

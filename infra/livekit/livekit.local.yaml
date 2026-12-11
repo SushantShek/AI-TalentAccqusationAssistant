@@ -1,0 +1,26 @@
+# Local-only LiveKit config used by docker-compose.override.yml.
+# Same as livekit.yaml, but the UDP media range is moved from 50000-50100 to 52000-52100:
+# on this Windows machine Teams holds UDP ports in 50xxx and Hyper-V reserves 50000-50059.
+
+port: 7880
+development: true
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 52000
+  port_range_end: 52100
+  use_external_ip: false
+
+redis:
+  address: redis:6379
+
+keys:
+  devkey: devsecret
+
+room:
+  auto_create: true
+  empty_timeout: 300
+  max_participants: 10
+
+logging:
+  level: info

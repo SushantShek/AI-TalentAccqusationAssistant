@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cerbos:///principal.json",
+  "title": "Principal attributes (docs/AUTHZ.md)",
+  "type": "object",
+  "properties": {
+    "regions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Region codes (ap-south-1, ...) or `global`."
+    },
+    "business_units": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Business unit names or `all`."
+    },
+    "clearances": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["pii", "idv"] }
+    },
+    "assigned_requisitions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Requisition ids (uuid strings)."
+    }
+  },
+  "required": ["regions", "business_units"],
+  "additionalProperties": true
+}

@@ -1,0 +1,50 @@
+# recording (contains PII): every role needs the pii clearance. recruiter: scope_ok; reviewer:
+# scope_ok + assigned; admin: scope_ok; compliance: region_ok. hiring_manager never.
+---
+apiVersion: api.cerbos.dev/v1
+description: Audio/video recordings (contain PII; pre-signed URL issuance).
+resourcePolicy:
+  version: default
+  resource: recording
+  importDerivedRoles:
+    - scoped_roles
+  variables:
+    import:
+      - authz_conditions
+  schemas:
+    principalSchema:
+      ref: cerbos:///principal.json
+    resourceSchema:
+      ref: cerbos:///recording.json
+  rules:
+    - name: recruiter-read-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [recruiter_in_scope]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: reviewer-read-assigned-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [reviewer_assigned]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: admin-read-only-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [admin_in_scope]
+      condition:
+        match:
+          expr: V.pii_cleared
+
+    - name: compliance-read-in-region-with-pii-clearance
+      actions: [read]
+      effect: EFFECT_ALLOW
+      derivedRoles: [compliance_in_region]
+      condition:
+        match:
+          expr: V.pii_cleared

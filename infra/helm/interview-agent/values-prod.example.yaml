@@ -1,0 +1,60 @@
+# Example per-cell production overrides: prod / ap-south-1.
+global:
+  environment: prod
+  region: ap-south-1
+  domain: interview.example.com
+
+image:
+  registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com/interview-agent
+  tag: "sha-0000000"
+
+config:
+  APP_ENV: prod
+  LOG_LEVEL: INFO
+  S3_REGION_BUCKET_PREFIX: acme-prod-recordings-
+  S3_IDV_VAULT_PREFIX: acme-prod-idv-vault-
+  S3_UPLOADS_BUCKET: acme-prod-uploads-ap-south-1
+  LIVEKIT_URL: wss://ap-south-1.livekit.interview.example.com
+  CANDIDATE_APP_URL: https://candidate.interview.example.com
+  CONSOLE_APP_URL: https://console.interview.example.com
+  API_BASE_URL: https://api.interview.example.com
+
+externalSecrets:
+  remoteKeyPrefix: interview-agent/prod/ap-south-1
+
+serviceAccounts:
+  api:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ia-prod-aps1-api
+  worker:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ia-prod-aps1-worker
+  agent:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ia-prod-aps1-agent
+
+api:
+  replicaCount: 3
+  autoscaling:
+    minReplicas: 3
+    maxReplicas: 20
+
+agent:
+  replicaCount: 3
+  hostNetwork: true
+  autoscaling:
+    minReplicas: 3
+    maxReplicas: 60
+
+cerbos:
+  mode: sidecar
+  storage:
+    git:
+      branch: release
+      existingSecret: cerbos-git-credentials
+
+migrate:
+  seed: false
+
+networkPolicy:
+  dataStoreCidrs: ["10.51.0.0/16"]
